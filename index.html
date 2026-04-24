@@ -1,0 +1,220 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Al-Bud Ilmi | Literasi BSA</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Noto+Serif:wght@400;700&display=swap" rel="stylesheet">
+    
+    <!-- CLERK AUTH -->
+    <script async crossorigin="anonymous" 
+        data-clerk-publishable-key="pk_test_c21hcnQtY2FtZWwtMzkuY2xlcmsuYWNjb3VudHMuZGV2JA" 
+        src="https://cdn.jsdelivr.net/npm/@clerk/clerk-js@latest/dist/clerk.browser.js" 
+        type="text/javascript"></script>
+
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .font-serif { font-family: 'Noto Serif', serif; }
+        .glass { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(0,0,0,0.05); }
+        [contenteditable]:empty:before { content: attr(placeholder); color: #cbd5e1; font-style: italic; }
+        .loading-screen { display: flex; height: 100vh; align-items: center; justify-content: center; background: white; font-weight: bold; color: #cbd5e1; letter-spacing: 0.1em; text-transform: uppercase; font-size: 10px; }
+        
+        /* Animasi */
+        .fade-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+    <div id="root">
+        <div class="loading-screen">Menyiapkan Ruang...</div>
+    </div>
+
+    <!-- FIREBASE SETUP -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDJ0G2GQPMjtP8atxWDh8yX5kZdDV5UjDA",
+            authDomain: "al-bud-b9af9.firebaseapp.com",
+            projectId: "al-bud-b9af9",
+            storageBucket: "al-bud-b9af9.firebasestorage.app",
+            messagingSenderId: "414499709060",
+            appId: "1:414499709060:web:abd1cd6103174f8cb362d1",
+            measurementId: "G-RRJWTT1035"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        window.db = getFirestore(app);
+        window.fbOps = { collection, addDoc, onSnapshot, query, orderBy, serverTimestamp };
+    </script>
+
+    <!-- REACT & LIBRARIES -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        function App() {
+            const [user, setUser] = useState(null);
+            const [view, setView] = useState('home');
+            const [posts, setPosts] = useState([]);
+            const [isLoading, setIsLoading] = useState(true);
+            const editorRef = useRef(null);
+
+            // Integrasi Clerk Auth
+            useEffect(() => {
+                const interval = setInterval(() => {
+                    if (window.Clerk && window.Clerk.isReady()) {
+                        clearInterval(interval);
+                        if (window.Clerk.user) {
+                            setUser({
+                                id: window.Clerk.user.id,
+                                name: window.Clerk.user.fullName || window.Clerk.user.username,
+                                photo: window.Clerk.user.imageUrl
+                            });
+                        }
+                        setIsLoading(false);
+                    }
+                }, 200);
+                return () => clearInterval(interval);
+            }, []);
+
+            // Sinkronisasi Firestore
+            useEffect(() => {
+                if (!window.db) return;
+                const q = window.fbOps.query(
+                    window.fbOps.collection(window.db, "articles"), 
+                    window.fbOps.orderBy("createdAt", "desc")
+                );
+                const unsubscribe = window.fbOps.onSnapshot(q, (s) => {
+                    setPosts(s.docs.map(d => ({id: d.id, ...d.data()})));
+                }, (err) => console.error("Firestore Error:", err));
+
+                return () => unsubscribe();
+            }, []);
+
+            const publish = async () => {
+                const title = document.getElementById('title').value;
+                const content = editorRef.current.innerHTML;
+                const textOnly = editorRef.current.innerText.trim();
+
+                if (!title || !textOnly) {
+                    alert("Judul dan isi tidak boleh kosong!");
+                    return;
+                }
+
+                try {
+                    await window.fbOps.addDoc(window.fbOps.collection(window.db, "articles"), {
+                        title, 
+                        content, 
+                        author: user.name, 
+                        photo: user.photo, 
+                        createdAt: window.fbOps.serverTimestamp()
+                    });
+                    setView('home');
+                } catch (e) { 
+                    alert("Gagal terbit. Pastikan database Firestore diatur ke 'Test Mode' atau 'Public Access'."); 
+                }
+            };
+
+            if (isLoading) {
+                return <div className="loading-screen">Membuka Gerbang...</div>;
+            }
+
+            if (!user) {
+                return (
+                    <div className="h-screen flex flex-col items-center justify-center p-8 text-center bg-white fade-in">
+                        <div className="w-20 h-20 bg-emerald-600 rounded-[2.5rem] flex items-center justify-center text-white shadow-2xl mb-10">
+                            <i data-lucide="feather" style={{width: 40, height: 40}}></i>
+                        </div>
+                        <h1 className="text-4xl font-black italic mb-4 tracking-tighter uppercase">AL-BUD <span className="text-emerald-600">ILMI</span></h1>
+                        <p className="text-slate-400 text-sm mb-12 max-w-xs font-medium">Portal Literasi Digital Mahasiswa Bahasa dan Sastra Arab.</p>
+                        <button 
+                            onClick={() => window.Clerk.openSignIn()} 
+                            className="w-full max-w-xs bg-slate-900 text-white py-5 rounded-3xl font-bold shadow-xl active:scale-95 transition-all"
+                        >
+                            Masuk Sekarang
+                        </button>
+                    </div>
+                );
+            }
+
+            // Jalankan Lucide Icons setelah render
+            setTimeout(() => lucide.createIcons(), 100);
+
+            return (
+                <div className="min-h-screen pb-32 fade-in">
+                    <nav className="fixed top-0 inset-x-0 z-50 glass h-16 flex items-center justify-between px-6">
+                        <span className="font-black italic text-emerald-600 text-xl tracking-tighter cursor-pointer" onClick={() => setView('home')}>ALBUD</span>
+                        <div className="flex items-center gap-3 cursor-pointer" onClick={() => window.Clerk.openUserProfile()}>
+                            <img src={user.photo} className="w-9 h-9 rounded-full border-2 border-emerald-500 p-0.5" />
+                        </div>
+                    </nav>
+
+                    <main className="max-w-xl mx-auto pt-24 px-6">
+                        {view === 'home' ? (
+                            <div className="space-y-8 fade-in">
+                                <h2 className="text-3xl font-black italic tracking-tighter">Beranda <span className="text-emerald-600 font-serif">Karya</span></h2>
+                                {posts.map(p => (
+                                    <div key={p.id} className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm transition-hover hover:shadow-md">
+                                        <div className="flex items-center gap-2 mb-4">
+                                            <img src={p.photo} className="w-6 h-6 rounded-full border" />
+                                            <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest">{p.author}</span>
+                                        </div>
+                                        <h3 className="text-xl font-bold mb-2 leading-tight">{p.title}</h3>
+                                        <div className="text-slate-600 font-serif line-clamp-3 leading-relaxed" dangerouslySetInnerHTML={{__html: p.content}} />
+                                    </div>
+                                ))}
+                                {posts.length === 0 && (
+                                    <div className="text-center text-slate-300 py-20 flex flex-col items-center">
+                                        <i data-lucide="book-open" className="mb-4 opacity-20"></i>
+                                        <p className="font-bold uppercase text-[10px] tracking-[0.3em]">Belum ada karya</p>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="space-y-6 fade-in">
+                                <h2 className="text-3xl font-black italic tracking-tighter">Tulis <span className="text-emerald-600 font-serif">Gagasan</span></h2>
+                                <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm">
+                                    <input id="title" placeholder="Judul Karya..." className="w-full text-2xl font-bold outline-none border-b border-slate-50 pb-4 mb-6 placeholder:text-slate-200" />
+                                    <div 
+                                        ref={editorRef} 
+                                        contentEditable 
+                                        placeholder="Tuliskan gagasanmu di sini..." 
+                                        className="min-h-[300px] outline-none font-serif text-lg leading-relaxed text-slate-800" 
+                                    />
+                                </div>
+                                <button 
+                                    onClick={publish} 
+                                    className="w-full bg-emerald-600 text-white py-5 rounded-3xl font-bold shadow-lg shadow-emerald-100 active:scale-[0.98] transition-all"
+                                >
+                                    Terbitkan Karya
+                                </button>
+                            </div>
+                        )}
+                    </main>
+
+                    <nav className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-slate-900 px-4 py-3 rounded-full flex gap-4 shadow-2xl items-center z-50">
+                        <button onClick={() => setView('home')} className={`p-4 rounded-full transition-colors ${view === 'home' ? 'bg-emerald-600 text-white' : 'text-slate-500'}`}><i data-lucide="home"></i></button>
+                        <button onClick={() => setView('write')} className={`p-4 rounded-full transition-colors ${view === 'write' ? 'bg-emerald-600 text-white' : 'text-slate-500'}`}><i data-lucide="plus"></i></button>
+                        <div className="w-[1px] h-6 bg-slate-800 mx-1"></div>
+                        <button onClick={() => window.Clerk.signOut()} className="p-4 text-slate-500 hover:text-red-400"><i data-lucide="log-out"></i></button>
+                    </nav>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
+```
